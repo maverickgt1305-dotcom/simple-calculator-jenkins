@@ -8,7 +8,7 @@ pipeline {
 
     environment {
         DOCKER_REPO = 'abdulrahman1305/simple-calculator'
-        DOCKER_EXE = '"C:\\Users\\ABDUL RAHMAN MR\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe"'
+        DOCKER_EXE = 'C:\\Users\\ABDUL RAHMAN MR\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
     }
 
     stages {
@@ -52,14 +52,14 @@ pipeline {
         stage('Docker Image Build') {
             steps {
                 echo 'Building Docker Image...'
-                bat '%DOCKER_EXE% build -t %DOCKER_REPO%:%BUILD_NUMBER% .'
+                bat '"%DOCKER_EXE%" build -t %DOCKER_REPO%:%BUILD_NUMBER% .'
             }
         }
 
         stage('Docker Image Tag') {
             steps {
                 echo 'Tagging Docker Image...'
-                bat '%DOCKER_EXE% tag %DOCKER_REPO%:%BUILD_NUMBER% %DOCKER_REPO%:latest'
+                bat '"%DOCKER_EXE%" tag %DOCKER_REPO%:%BUILD_NUMBER% %DOCKER_REPO%:latest'
             }
         }
 
@@ -84,7 +84,10 @@ pipeline {
                         )
 
                         echo Docker authentication successful!
-                        %DOCKER_EXE% logout
+
+                        "%DOCKER_EXE%" logout
+
+                        exit /b 0
                     '''
                 }
             }
@@ -106,26 +109,36 @@ pipeline {
 
                         powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$env:DOCKER_PASSWORD | & $env:DOCKER_EXE login --username $env:DOCKER_USERNAME --password-stdin; exit $LASTEXITCODE"
 
-                        if errorlevel 1 exit /b 1
+                        if errorlevel 1 (
+                            echo Docker login failed!
+                            exit /b 1
+                        )
+
+                        echo Docker login successful!
 
                         echo Pushing build-number image...
-                        %DOCKER_EXE% push %DOCKER_REPO%:%BUILD_NUMBER%
+                        "%DOCKER_EXE%" push %DOCKER_REPO%:%BUILD_NUMBER%
 
                         if errorlevel 1 (
-                            %DOCKER_EXE% logout
+                            echo Build-number image push failed!
+                            "%DOCKER_EXE%" logout
                             exit /b 1
                         )
 
                         echo Pushing latest image...
-                        %DOCKER_EXE% push %DOCKER_REPO%:latest
+                        "%DOCKER_EXE%" push %DOCKER_REPO%:latest
 
                         if errorlevel 1 (
-                            %DOCKER_EXE% logout
+                            echo Latest image push failed!
+                            "%DOCKER_EXE%" logout
                             exit /b 1
                         )
 
                         echo Both images pushed successfully!
-                        %DOCKER_EXE% logout
+
+                        "%DOCKER_EXE%" logout
+
+                        exit /b 0
                     '''
                 }
             }
@@ -134,7 +147,7 @@ pipeline {
 
     post {
         success {
-            echo 'Build and SonarQube analysis completed successfully!'
+            echo 'Build, SonarQube analysis and Docker deployment completed successfully!'
         }
         failure {
             echo 'Pipeline failed. Check Console Output.'
