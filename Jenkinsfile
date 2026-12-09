@@ -4,12 +4,12 @@ pipeline {
     
     // Use tools Name configured in Jenkins
     tools {
-        jdk 'JDK 25'
-        maven 'Maven-3.10'
+        jdk 'JDK-25'
+        maven 'Maven'
     }
 
     environment {
-    DOCKER_REPO = 'dradityacr/calculator-jenkins'
+    DOCKER_REPO = 'abdulrahman1305/simple-calculator'
 }
 
 
