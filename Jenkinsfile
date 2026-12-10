@@ -2,100 +2,68 @@ pipeline {
     agent any
 
     tools {
-        jdk 'JDK-25'
+        jdk 'JDK-25'      // must match the name in Manage Jenkins > Tools
         maven 'Maven'
     }
 
     environment {
-        DOCKER_REPO = 'abdulrahman1305/addition-project'
-        DOCKER_EXE = 'C:\\Users\\ABDUL RAHMAN MR\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+        DOCKER_REPO   = 'abdulrahman1305/addition-project'
+        DOCKER_EXE    = 'C:\\Users\\ABDUL RAHMAN MR\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+        DOCKER_CONFIG = "${WORKSPACE}\\.docker"   // avoids SYSTEM-account credential store issues
     }
 
     stages {
-
         stage('Checkout') {
-            steps {
-                checkout scm
-            }
+            steps { checkout scm }
         }
 
         stage('Maven Build and Test') {
-            steps {
-                bat 'mvn clean package'
-            }
+            steps { bat 'mvn clean package' }
             post {
-                always {
-                    junit '**/target/surefire-reports/*.xml'
-                }
+                always { junit '**/target/surefire-reports/*.xml' }
             }
         }
 
         stage('Docker Image Build') {
             steps {
-                bat '"%DOCKER_EXE%" build -t %DOCKER_REPO%:%BUILD_NUMBER% .'
-            }
-        }
-
-        stage('Docker Image Tag') {
-            steps {
-                bat '"%DOCKER_EXE%" tag %DOCKER_REPO%:%BUILD_NUMBER% %DOCKER_REPO%:latest'
+                bat '"%DOCKER_EXE%" build -t %DOCKER_REPO%:%BUILD_NUMBER% -t %DOCKER_REPO%:latest .'
             }
         }
 
         stage('Docker Hub Login and Push') {
             steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-credentials',
-                        usernameVariable: 'DOCKER_USERNAME',
-                        passwordVariable: 'DOCKER_PASSWORD'
-                    )
-                ]) {
-                    bat '''
-                        @echo off
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-credentials',
+                    usernameVariable: 'DOCKER_USERNAME',
+                    passwordVariable: 'DOCKER_PASSWORD'
+                )]) {
+                    powershell '''
+                        New-Item -ItemType Directory -Force -Path $env:DOCKER_CONFIG | Out-Null
 
-                        echo Logging in to Docker Hub...
+                        Write-Host "Logging in to Docker Hub as $env:DOCKER_USERNAME"
+                        $env:DOCKER_PASSWORD | & $env:DOCKER_EXE login --username $env:DOCKER_USERNAME --password-stdin
+                        if ($LASTEXITCODE -ne 0) { throw "Docker Hub login failed" }
 
-                        powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$env:DOCKER_PASSWORD | & $env:DOCKER_EXE login --username $env:DOCKER_USERNAME --password-stdin; exit $LASTEXITCODE"
+                        & $env:DOCKER_EXE push "${env:DOCKER_REPO}:${env:BUILD_NUMBER}"
+                        if ($LASTEXITCODE -ne 0) { throw "Push of build-number tag failed" }
 
-                        if errorlevel 1 (
-                            echo Docker login failed!
-                            exit /b 1
-                        )
+                        & $env:DOCKER_EXE push "${env:DOCKER_REPO}:latest"
+                        if ($LASTEXITCODE -ne 0) { throw "Push of latest tag failed" }
 
-                        echo Docker login successful!
-
-                        echo Pushing build-number image...
-                        "%DOCKER_EXE%" push %DOCKER_REPO%:%BUILD_NUMBER%
-
-                        if errorlevel 1 (
-                            "%DOCKER_EXE%" logout
-                            exit /b 1
-                        )
-
-                        echo Pushing latest image...
-                        "%DOCKER_EXE%" push %DOCKER_REPO%:latest
-
-                        if errorlevel 1 (
-                            "%DOCKER_EXE%" logout
-                            exit /b 1
-                        )
-
-                        echo Both images pushed successfully!
-
-                        "%DOCKER_EXE%" logout
+                        Write-Host "Both images pushed successfully"
                     '''
+                }
+            }
+            post {
+                always {
+                    bat '"%DOCKER_EXE%" logout'
                 }
             }
         }
     }
 
     post {
-        success {
-            echo 'SUCCESS: Docker images pushed to Docker Hub!'
-        }
-        failure {
-            echo 'FAILURE: Check Console Output.'
-        }
+        success { echo 'SUCCESS: Docker images pushed to Docker Hub!' }
+        failure { echo 'FAILURE: Check Console Output.' }
     }
 }
